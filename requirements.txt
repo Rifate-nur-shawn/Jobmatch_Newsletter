@@ -1,0 +1,14 @@
+fastapi
+uvicorn
+sqlalchemy
+pydantic
+pdfminer.six
+python-docx
+spacy
+scikit-learn
+requests
+jinja2
+python-multipart
+psycopg2-binary
+sendgrid
+python-dotenv

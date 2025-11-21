@@ -1,0 +1,26 @@
+INFO:     Started server process [1396650]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:33486 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33494 - "GET /static/pagination.css HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:33486 - "GET /static/style.css HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43750 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43750 - "GET /static/style.css HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:43764 - "GET /static/pagination.css HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:49022 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49022 - "GET /static/style.css HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49030 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49030 - "GET /static/style.css HTTP/1.1" 304 Not Modified
+INFO:app.services.job_api:Scraping jobs for Bangladesh (Limit: 10)...
+2025-11-21 01:52:33,539 - INFO - JobSpy:Linkedin - finished scraping
+INFO:app.services.job_api:Scraped 10 jobs.
+INFO:     127.0.0.1:39944 - "POST /upload HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55140 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55140 - "GET /static/style.css HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47486 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47486 - "GET /static/style.css HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:47486 - "GET / HTTP/1.1" 200 OK
+INFO:app.services.job_api:Scraping jobs for Bangladesh (Limit: 10)...
+INFO:app.services.job_api:Scraped 10 jobs.
+INFO:     127.0.0.1:47496 - "POST /upload HTTP/1.1" 200 OK

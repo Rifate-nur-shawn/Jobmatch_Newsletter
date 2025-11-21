@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JobMatch Newsletter - Premium AI Job Search</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="bg-gradient"></div>
+
+    <nav class="navbar">
+        <div class="container nav-content">
+            <div class="logo">JobMatch.ai</div>
+            <!-- Future nav links can go here -->
+        </div>
+    </nav>
+
+    <main class="container">
+        <section class="hero">
+            <h1>Stop Searching.<br>Start Applying.</h1>
+            <p>Your personalized AI job hunter. We match your CV to the best jobs in Bangladesh and beyond, instantly.</p>
+            
+            <div class="upload-card">
+                <form id="uploadForm">
+                    <div class="form-group">
+                        <label for="email">Email Address</label>
+                        <input type="email" id="email" name="email" class="input-field" required placeholder="you@example.com">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="file">Upload CV (PDF/DOCX)</label>
+                        <div class="file-drop-area" id="dropArea">
+                            <span class="file-icon">📄</span>
+                            <span id="fileName" class="file-name">Click to upload or drag and drop</span>
+                            <input type="file" id="file" name="file" accept=".pdf,.docx" required style="display: none;">
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn-primary" id="submitBtn">
+                        Find My Jobs
+                    </button>
+                </form>
+                <div id="message" style="margin-top: 1rem; text-align: center;"></div>
+            </div>
+        </section>
+
+        <section id="resultsSection" class="results-section">
+            <div class="results-header">
+                <h2>Top Matches For You</h2>
+                <span class="match-count" id="matchCount">0 jobs found</span>
+            </div>
+            
+            <div id="resultsGrid" class="job-grid">
+                <!-- Job cards will be injected here -->
+            </div>
+
+            <div id="pagination" class="pagination">
+                <!-- Pagination buttons will be injected here -->
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <div class="container">
+            <p>&copy; 2025 JobMatch Newsletter. All rights reserved.</p>
+        </div>
+    </footer>
+
+    <script>
+        const form = document.getElementById('uploadForm');
+        const fileInput = document.getElementById('file');
+        const dropArea = document.getElementById('dropArea');
+        const fileNameDisplay = document.getElementById('fileName');
+        const submitBtn = document.getElementById('submitBtn');
+        const messageDiv = document.getElementById('message');
+        const resultsSection = document.getElementById('resultsSection');
+        const resultsGrid = document.getElementById('resultsGrid');
+        const paginationDiv = document.getElementById('pagination');
+        const matchCountSpan = document.getElementById('matchCount');
+
+        // File Upload Interaction
+        dropArea.addEventListener('click', () => fileInput.click());
+        
+        fileInput.addEventListener('change', (e) => {
+            if (fileInput.files.length > 0) {
+                fileNameDisplay.textContent = fileInput.files[0].name;
+                dropArea.classList.add('active');
+                dropArea.querySelector('.file-icon').textContent = '✅';
+            }
+        });
+
+        // Form Submission
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            // Loading State
+            const originalBtnText = submitBtn.innerHTML;
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<div class="spinner"></div> Searching...';
+            messageDiv.textContent = '';
+            resultsSection.classList.remove('active');
+
+            const formData = new FormData(form);
+            
+            try {
+                const response = await fetch('/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const result = await response.json();
+                
+                if (response.ok) {
+                    if (result.matches && result.matches.length > 0) {
+                        renderMatches(result.matches);
+                        resultsSection.classList.add('active');
+                        // Scroll to results
+                        setTimeout(() => {
+                            resultsSection.scrollIntoView({ behavior: 'smooth' });
+                        }, 100);
+                    } else {
+                        messageDiv.textContent = "No matches found. Try updating your CV keywords.";
+                        messageDiv.style.color = "var(--text-secondary)";
+                    }
+                } else {
+                    messageDiv.textContent = "Error: " + result.detail;
+                    messageDiv.style.color = "#ef4444";
+                }
+            } catch (error) {
+                console.error(error);
+                messageDiv.textContent = "An unexpected error occurred.";
+                messageDiv.style.color = "#ef4444";
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = originalBtnText;
+            }
+        });
+
+        function renderMatches(allMatches) {
+            const itemsPerPage = 6;
+            let currentPage = 1;
+            matchCountSpan.textContent = `${allMatches.length} jobs found`;
+
+            const renderPage = (page) => {
+                const start = (page - 1) * itemsPerPage;
+                const end = start + itemsPerPage;
+                const pageMatches = allMatches.slice(start, end);
+                
+                resultsGrid.innerHTML = '';
+                
+                pageMatches.forEach(job => {
+                    const scorePercent = (job.score * 100).toFixed(0);
+                    const card = document.createElement('a');
+                    card.href = job.url;
+                    card.target = "_blank";
+                    card.className = "job-card";
+                    card.innerHTML = `
+                        <div class="job-card-header">
+                            <div class="match-badge">${scorePercent}% Match</div>
+                        </div>
+                        <div>
+                            <h3 class="job-title">${job.title}</h3>
+                            <p class="job-company">${job.company}</p>
+                        </div>
+                    `;
+                    resultsGrid.appendChild(card);
+                });
+
+                // Render Pagination
+                paginationDiv.innerHTML = '';
+                const totalPages = Math.ceil(allMatches.length / itemsPerPage);
+                
+                if (totalPages > 1) {
+                    if (page > 1) {
+                        const prevBtn = document.createElement('button');
+                        prevBtn.textContent = "← Previous";
+                        prevBtn.className = "btn-page";
+                        prevBtn.onclick = () => renderPage(page - 1);
+                        paginationDiv.appendChild(prevBtn);
+                    }
+                    
+                    if (page < totalPages) {
+                        const nextBtn = document.createElement('button');
+                        nextBtn.textContent = "Next →";
+                        nextBtn.className = "btn-page";
+                        nextBtn.onclick = () => renderPage(page + 1);
+                        paginationDiv.appendChild(nextBtn);
+                    }
+                }
+            };
+
+            renderPage(1);
+        }
+    </script>
+</body>
+</html>
