@@ -1,4 +1,4 @@
-from fastapi import FastAPI, UploadFile, File, Form, Depends, HTTPException
+from fastapi import FastAPI, UploadFile, File, Form, Depends, HTTPException, BackgroundTasks
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.requests import Request
@@ -6,15 +6,25 @@ from sqlalchemy.orm import Session
 import shutil
 import os
 import uuid
+import logging
+from dotenv import load_dotenv
+
+# Load environment variables FIRST
+load_dotenv()
 
 from app.db.database import engine, Base, get_db
 from app.db.models import User, UserProfile, JobListing
 from app.core.cv_parser import CVParser
 from app.core.matcher import SkillExtractor, Matcher
 from app.services.job_api import JobAPIConnector
+from app.services.gemini_service import GeminiService
 from app.api import auth
 from app.api.auth import get_current_user
 from fastapi.responses import RedirectResponse
+
+# Configure logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 # Create tables
 Base.metadata.create_all(bind=engine)
@@ -26,6 +36,12 @@ app.include_router(auth.router, prefix="/auth", tags=["auth"])
 # Mount static files
 app.mount("/static", StaticFiles(directory="static"), name="static")
 templates = Jinja2Templates(directory="templates")
+
+# Initialize services
+cv_parser = CVParser()
+job_api = JobAPIConnector()
+matcher = Matcher()
+gemini_service = GeminiService()
 
 @app.get("/")
 def read_root(request: Request, user: User = Depends(get_current_user)):
@@ -43,50 +59,42 @@ def signup_page(request: Request):
 
 @app.post("/upload")
 async def upload_cv(
-    email: str = Form(...),
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
-    db: Session = Depends(get_db),
+    email: str = Form(...),
     current_user: User = Depends(get_current_user)
 ):
-    # 0. Security Check: Ensure email matches logged-in user
+    # Validate email matches logged-in user
     if email != current_user.email:
-        raise HTTPException(status_code=403, detail="You can only upload CVs for your own email address.")
+        raise HTTPException(status_code=403, detail="Email does not match logged-in user.")
 
-    # 1. Save file temporarily
-    file_ext = os.path.splitext(file.filename)[1].lower()
-    if file_ext not in ['.pdf', '.docx']:
-        raise HTTPException(status_code=400, detail="Invalid file type. Only PDF and DOCX are allowed.")
+    if not file.filename.endswith(('.pdf', '.docx')):
+        raise HTTPException(status_code=400, detail="Invalid file format. Please upload PDF or DOCX.")
 
-    temp_filename = f"temp_{uuid.uuid4()}{file_ext}"
-    with open(temp_filename, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
+    # Save file temporarily
+    file_location = f"temp_{file.filename}"
+    with open(file_location, "wb+") as file_object:
+        file_object.write(await file.read()) # Use await file.read() for async file operations
 
     try:
-        # 2. Parse CV
-        cv_text = CVParser.parse_cv(temp_filename)
+        # 1. Parse CV
+        cv_text = CVParser.parse_cv(file_location)
         
-        # 3. Extract Skills
-        skills = SkillExtractor.extract_skills(cv_text)
+        # 2. Analyze with Gemini
+        analysis = gemini_service.analyze_cv(cv_text)
+        search_queries = analysis.get("search_queries", ["Software Engineer"])
+        recommended_titles = analysis.get("recommended_job_titles", [])
         
-        # 4. Create User & Profile (User already exists due to auth, just ensure profile)
-        # Update/Create Profile
-        profile = db.query(UserProfile).filter(UserProfile.user_id == current_user.id).first()
-        if not profile:
-            profile = UserProfile(user_id=current_user.id)
+        logger.info(f"Gemini suggested queries: {search_queries}")
+
+        # 3. Fetch Real Jobs based on Gemini's suggestions (at least 20-30 jobs)
+        # With 3 queries × 15 jobs each = 45 potential jobs (after deduplication ~20-30)
+        jobs = job_api.search_jobs(queries=search_queries, limit_per_query=15)
         
-        profile.experience_text = cv_text
-        profile.skills_json = str(skills) # Simple string storage for MVP
-        db.add(profile)
-        db.commit()
-        
-        # 5. Run Immediate Match (for Real-Time Feedback)
-        # Fetch fresh jobs first (optional, but good for "real-time")
-        connector = JobAPIConnector()
-        new_jobs = connector.get_all_remote_jobs(limit=10)
-        
-        # Save new jobs to DB
-        for job_data in new_jobs:
-            exists = db.query(JobListing).filter(JobListing.job_id == job_data['job_id']).first()
+        # 4. Save new jobs to DB (optional, for caching)
+        db_session = next(get_db())
+        for job_data in jobs:
+            exists = db_session.query(JobListing).filter(JobListing.job_id == job_data['job_id']).first()
             if not exists:
                 job = JobListing(
                     job_id=job_data['job_id'],
@@ -98,57 +106,46 @@ async def upload_cv(
                     remote=job_data['remote'],
                     skills_raw=str(job_data['tags'])
                 )
-                db.add(job)
-        db.commit()
+                db_session.add(job)
+        db_session.commit()
 
-        # Match
-        matcher = Matcher()
-        available_jobs = db.query(JobListing).all()
-        jobs_dicts = [
-            {
-                "id": j.id,
-                "title": j.title,
-                "description_text": j.description_text,
-                "company": j.company,
-                "url": j.url
-            } for j in available_jobs
-        ]
+        # 5. Match - rank jobs against CV
+        matched_tuples = matcher.match_jobs(cv_text, jobs, top_n=100)
         
-        cv_text = f"{skills} {cv_text}"
-        matches = matcher.match_jobs(cv_text, jobs_dicts, top_n=50)
-        top_matches = [{"title": j[0]['title'], "company": j[0]['company'], "url": j[0]['url'], "score": j[1]} for j in matches]
+        # Convert tuples (job_dict, score) to dicts with score included
+        matches = []
+        for job_dict, score in matched_tuples:
+            match = job_dict.copy()
+            match['score'] = score
+            matches.append(match)
         
-        # 6. Send Immediate Email
+        # 6. Send Immediate Email (Background Task)
         # Convert to format expected by EmailService
-        matches_for_email = []
-        for j in matches[:5]: # Top 5 for email
-            matches_for_email.append({
-                "title": j[0]['title'],
-                "company": j[0]['company'],
-                "description_text": j[0]['description_text'],
-                "url": j[0]['url'],
-                "score": j[1]
-            })
+        matches_for_email = matches[:10]  # Top 10 for email
             
         from app.services.email_service import EmailService
         email_service = EmailService()
-        # Run in background in real app, but here we do it inline for MVP simplicity
-        email_service.send_job_matches(email, matches_for_email)
+        
+        # Use BackgroundTasks for non-blocking email sending
+        background_tasks.add_task(email_service.send_job_matches, email, matches_for_email)
 
         return {
             "status": "success", 
-            "message": "CV uploaded successfully! We've sent your top matches to your email.", 
-            "skills_found": skills,
-            "matches": top_matches
+            "message": f"CV analyzed! We found {len(matches)} jobs matching your profile as a {analysis.get('seniority_level', '')} {recommended_titles[0] if recommended_titles else 'Developer'}.",
+            "analysis": analysis,
+            "matches": matches # Frontend will handle pagination
         }
 
     except Exception as e:
-        print(f"Error processing CV: {e}") # Log the error
-        raise HTTPException(status_code=500, detail=f"An error occurred while processing your CV: {str(e)}")
+        import traceback
+        with open("debug_error.log", "w") as f:
+            f.write(traceback.format_exc())
+        logger.error(f"Error processing upload: {e}")
+        raise HTTPException(status_code=500, detail=f"An error occurred: {str(e)}")
     finally:
         # Cleanup
-        if os.path.exists(temp_filename):
-            os.remove(temp_filename)
+        if os.path.exists(file_location):
+            os.remove(file_location)
 
 if __name__ == "__main__":
     import uvicorn

@@ -90,6 +90,10 @@
         const paginationDiv = document.getElementById('pagination');
         const matchCountSpan = document.getElementById('matchCount');
 
+        let allMatches = [];
+        let currentPage = 1;
+        const itemsPerPage = 10;
+
         // File Upload Interaction
         dropArea.addEventListener('click', () => fileInput.click());
         
@@ -129,7 +133,10 @@
                 
                 if (response.ok) {
                     if (result.matches && result.matches.length > 0) {
-                        renderMatches(result.matches);
+                        allMatches = result.matches;
+                        currentPage = 1;
+                        renderMatches();
+                        
                         resultsSection.classList.add('active');
                         // Scroll to results
                         setTimeout(() => {
@@ -162,60 +169,71 @@
             }
         });
 
-        function renderMatches(allMatches) {
-            const itemsPerPage = 6;
-            let currentPage = 1;
-            matchCountSpan.textContent = `${allMatches.length} jobs found`;
+        function renderMatches() {
+            resultsGrid.innerHTML = '';
+            
+            const start = (currentPage - 1) * itemsPerPage;
+            const end = start + itemsPerPage;
+            const pageMatches = allMatches.slice(start, end);
+            
+            matchCountSpan.textContent = `Showing ${start + 1}-${Math.min(end, allMatches.length)} of ${allMatches.length} jobs`;
 
-            const renderPage = (page) => {
-                const start = (page - 1) * itemsPerPage;
-                const end = start + itemsPerPage;
-                const pageMatches = allMatches.slice(start, end);
-                
-                resultsGrid.innerHTML = '';
-                
-                pageMatches.forEach(job => {
-                    const scorePercent = (job.score * 100).toFixed(0);
-                    const card = document.createElement('a');
-                    card.href = job.url;
-                    card.target = "_blank";
-                    card.className = "job-card";
-                    card.innerHTML = `
-                        <div class="job-card-header">
-                            <div class="match-badge">${scorePercent}% Match</div>
-                        </div>
-                        <div>
-                            <h3 class="job-title">${job.title}</h3>
-                            <p class="job-company">${job.company}</p>
-                        </div>
-                    `;
-                    resultsGrid.appendChild(card);
-                });
+            pageMatches.forEach(match => {
+                const card = document.createElement('div');
+                card.className = 'job-card';
+                card.innerHTML = `
+                    <h3>${match.title}</h3>
+                    <p class="company">${match.company}</p>
+                    <div class="score-bar">
+                        <div class="score-fill" style="width: ${Math.min(match.score * 100, 100)}%"></div>
+                    </div>
+                    <p class="match-text">${Math.round(match.score * 100)}% Match</p>
+                    <a href="${match.url}" target="_blank" class="btn-apply">Apply Now</a>
+                `;
+                resultsGrid.appendChild(card);
+            });
 
-                // Render Pagination
-                paginationDiv.innerHTML = '';
-                const totalPages = Math.ceil(allMatches.length / itemsPerPage);
-                
-                if (totalPages > 1) {
-                    if (page > 1) {
-                        const prevBtn = document.createElement('button');
-                        prevBtn.textContent = "← Previous";
-                        prevBtn.className = "btn-page";
-                        prevBtn.onclick = () => renderPage(page - 1);
-                        paginationDiv.appendChild(prevBtn);
-                    }
-                    
-                    if (page < totalPages) {
-                        const nextBtn = document.createElement('button');
-                        nextBtn.textContent = "Next →";
-                        nextBtn.className = "btn-page";
-                        nextBtn.onclick = () => renderPage(page + 1);
-                        paginationDiv.appendChild(nextBtn);
-                    }
+            renderPagination();
+        }
+
+        function renderPagination() {
+            paginationDiv.innerHTML = '';
+            const totalPages = Math.ceil(allMatches.length / itemsPerPage);
+
+            if (totalPages <= 1) return;
+
+            const prevBtn = document.createElement('button');
+            prevBtn.textContent = 'Previous';
+            prevBtn.className = 'btn-secondary';
+            prevBtn.disabled = currentPage === 1;
+            prevBtn.onclick = () => {
+                if (currentPage > 1) {
+                    currentPage--;
+                    renderMatches();
+                    resultsSection.scrollIntoView({ behavior: 'smooth' });
                 }
             };
 
-            renderPage(1);
+            const nextBtn = document.createElement('button');
+            nextBtn.textContent = 'Next';
+            nextBtn.className = 'btn-secondary';
+            nextBtn.disabled = currentPage === totalPages;
+            nextBtn.onclick = () => {
+                if (currentPage < totalPages) {
+                    currentPage++;
+                    renderMatches();
+                    resultsSection.scrollIntoView({ behavior: 'smooth' });
+                }
+            };
+
+            const pageInfo = document.createElement('span');
+            pageInfo.textContent = `Page ${currentPage} of ${totalPages}`;
+            pageInfo.style.margin = '0 1rem';
+            pageInfo.style.color = 'var(--text-secondary)';
+
+            paginationDiv.appendChild(prevBtn);
+            paginationDiv.appendChild(pageInfo);
+            paginationDiv.appendChild(nextBtn);
         }
     </script>
     <script src="/static/script.js"></script>

@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Your Job Matches</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f4f4;
+            margin: 0;
+            padding: 0;
+        }
+        .container {
+            max-width: 600px;
+            margin: 20px auto;
+            background-color: #ffffff;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px 20px;
+            text-align: center;
+        }
+        .header h1 {
+            margin: 0;
+            font-size: 28px;
+        }
+        .header p {
+            margin: 10px 0 0 0;
+            opacity: 0.9;
+        }
+        .content {
+            padding: 30px 20px;
+        }
+        .job-card {
+            background-color: #f8f9fa;
+            border-left: 4px solid #667eea;
+            padding: 20px;
+            margin-bottom: 20px;
+            border-radius: 4px;
+            transition: transform 0.2s;
+        }
+        .job-card:hover {
+            transform: translateX(5px);
+        }
+        .job-title {
+            font-size: 18px;
+            font-weight: bold;
+            color: #333;
+            margin: 0 0 8px 0;
+        }
+        .job-company {
+            color: #667eea;
+            font-size: 14px;
+            margin: 0 0 8px 0;
+        }
+        .job-description {
+            color: #666;
+            font-size: 14px;
+            margin: 0 0 12px 0;
+            line-height: 1.5;
+        }
+        .match-score {
+            display: inline-block;
+            background-color: #667eea;
+            color: white;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: bold;
+            margin-right: 10px;
+        }
+        .apply-btn {
+            display: inline-block;
+            background-color: #667eea;
+            color: white;
+            text-decoration: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            font-size: 14px;
+            font-weight: bold;
+            transition: background-color 0.3s;
+        }
+        .apply-btn:hover {
+            background-color: #764ba2;
+        }
+        .footer {
+            background-color: #f8f9fa;
+            padding: 20px;
+            text-align: center;
+            color: #666;
+            font-size: 12px;
+        }
+        .footer a {
+            color: #667eea;
+            text-decoration: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎯 Your Job Matches</h1>
+            <p>We found {{ match_count }} jobs that match your profile!</p>
+        </div>
+        
+        <div class="content">
+            <p style="color: #333; font-size: 16px; margin-bottom: 20px;">
+                Hi there! 👋<br><br>
+                Based on your CV analysis, here are the top job opportunities we found for you:
+            </p>
+            
+            {% for match in matches %}
+            <div class="job-card">
+                <h2 class="job-title">{{ match.title }}</h2>
+                <p class="job-company">🏢 {{ match.company }}</p>
+                <p class="job-description">{{ match.description_text[:200] }}{% if match.description_text|length > 200 %}...{% endif %}</p>
+                <div style="margin-top: 15px;">
+                    <span class="match-score">{{ (match.score * 100)|round|int }}% Match</span>
+                    <a href="{{ match.url }}" class="apply-btn" target="_blank">Apply Now →</a>
+                </div>
+            </div>
+            {% endfor %}
+            
+            <p style="color: #666; font-size: 14px; margin-top: 30px; padding: 15px; background-color: #f8f9fa; border-radius: 4px;">
+                💡 <strong>Tip:</strong> Apply early to increase your chances! These jobs are fresh and actively hiring.
+            </p>
+        </div>
+        
+        <div class="footer">
+            <p>
+                You received this email because you uploaded your CV to JobMatch Newsletter.<br>
+                <a href="#">Unsubscribe</a> | <a href="#">Update Preferences</a>
+            </p>
+            <p style="margin-top: 10px;">
+                © 2025 JobMatch Newsletter. All rights reserved.
+            </p>
+        </div>
+    </div>
+</body>
+</html>
