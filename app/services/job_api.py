@@ -1,7 +1,8 @@
 import logging
 import os
-import requests
+import pandas as pd
 from typing import List, Dict, Optional
+from jobspy import scrape_jobs
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -9,80 +10,79 @@ logger = logging.getLogger(__name__)
 
 class JobAPIConnector:
     def __init__(self):
-        self.api_key = os.getenv("RAPIDAPI_KEY")
-        self.api_host = "jsearch.p.rapidapi.com"
-        self.base_url = "https://jsearch.p.rapidapi.com/search"
+        # JobSpy doesn't need an API key
+        pass
 
-    def get_all_remote_jobs(self, limit: int = 20) -> List[Dict]:
+    def search_jobs(self, queries: List[str], location: str = "Dhaka, Bangladesh", limit_per_query: int = 15) -> List[Dict]:
         """
-        Fetch jobs from JSearch API (aggregates LinkedIn, Indeed, etc.).
+        Fetch REAL jobs using JobSpy for multiple search queries.
+        Aggregates results and removes duplicates.
         """
-        if not self.api_key:
-            logger.error("RAPIDAPI_KEY not found in environment variables.")
-            return []
-
-        logger.info(f"Fetching jobs via JSearch API (Limit: {limit})...")
+        all_jobs = []
+        seen_urls = set()
         
-        # JSearch pagination is by page, usually 10 results per page.
-        # We'll fetch 1 page for now to keep it simple and cheap.
-        querystring = {
-            "query": "Software Engineer in Dhaka, Bangladesh",
-            "page": "1",
-            "num_pages": "1", 
-            "date_posted": "week"
-        }
-
-        headers = {
-            "X-RapidAPI-Key": self.api_key,
-            "X-RapidAPI-Host": self.api_host
-        }
-
-        try:
-            response = requests.get(self.base_url, headers=headers, params=querystring)
-            response.raise_for_status()
-            data = response.json()
-            
-            jobs_list = data.get("data", [])
-            logger.info(f"Fetched {len(jobs_list)} jobs from API.")
-            
-            return self._normalize_jobs(jobs_list)
-
-        except requests.exceptions.RequestException as e:
-            logger.error(f"API Request Error: {e}")
-            if response is not None:
-                 logger.error(f"Response: {response.text}")
-            return []
-        except Exception as e:
-            logger.error(f"Unexpected error fetching jobs: {e}")
-            return []
+        for query in queries:
+            logger.info(f"Scraping jobs for query: '{query}' in '{location}'...")
+            try:
+                # Scrape jobs for this specific query
+                jobs_df: pd.DataFrame = scrape_jobs(
+                    site_name=["linkedin", "indeed", "glassdoor"],
+                    search_term=query,
+                    location=location,
+                    results_wanted=limit_per_query,
+                    hours_old=72,  # Last 3 days
+                    country_urlpatterns={
+                        "indeed": "https://bd.indeed.com",
+                        "glassdoor": "https://www.glassdoor.com",
+                    }
+                )
+                
+                if not jobs_df.empty:
+                    logger.info(f"Found {len(jobs_df)} jobs for '{query}'.")
+                    jobs_list = jobs_df.to_dict(orient="records")
+                    normalized = self._normalize_jobs(jobs_list)
+                    
+                    for job in normalized:
+                        if job['url'] not in seen_urls:
+                            seen_urls.add(job['url'])
+                            all_jobs.append(job)
+                else:
+                    logger.info(f"No jobs found for '{query}'.")
+                    
+            except Exception as e:
+                logger.error(f"Error scraping for '{query}': {e}")
+                continue  # Continue to next query even if one fails
+        
+        logger.info(f"Total unique jobs fetched: {len(all_jobs)}")
+        return all_jobs
 
     def _normalize_jobs(self, jobs_list: List[Dict]) -> List[Dict]:
         """
-        Convert JSearch JSON response to internal format.
+        Convert JobSpy result to internal format.
         """
         normalized_jobs = []
         for job in jobs_list:
+            # JobSpy returns keys like 'title', 'company', 'job_url', 'location', 'description'
+            
+            # Handle potential missing keys safely
+            title = job.get("title") or "Untitled Job"
+            company = job.get("company") or "Unknown Company"
+            location = job.get("location") or "Remote"
+            description = job.get("description") or "No description available."
+            url = job.get("job_url") or "#"
+            job_id = job.get("id") or url  # Use URL as ID if ID is missing
+            
+            # Infer remote status
+            is_remote = "remote" in location.lower() or "remote" in title.lower()
+            
             normalized_jobs.append({
-                "job_id": job.get("job_id"),
-                "title": job.get("job_title"),
-                "company": job.get("employer_name"),
-                "location": f"{job.get('job_city', '')}, {job.get('job_country', '')}".strip(", "),
-                "description_text": job.get("job_description") or "No description available.",
-                "url": job.get("job_apply_link"),
-                "remote": job.get("job_is_remote") is True,
-                "tags": [job.get("job_publisher")] if job.get("job_publisher") else []
+                "job_id": str(job_id),
+                "title": title,
+                "company": company,
+                "location": location,
+                "description_text": description,
+                "url": url,
+                "remote": is_remote,
+                "tags": [job.get("site", "")]  # Use site (e.g. linkedin) as a tag
             })
         return normalized_jobs
-
-if __name__ == "__main__":
-    # Simple test if run directly
-    from dotenv import load_dotenv
-    load_dotenv()
-    
-    connector = JobAPIConnector()
-    if not connector.api_key:
-        print("Please set RAPIDAPI_KEY in .env to test.")
-    else:
-        jobs = connector.get_all_remote_jobs(limit=5)
-        for job in jobs:
-            print(f"Found Job: {job['title']} at {job['company']}")

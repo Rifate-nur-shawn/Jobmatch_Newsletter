@@ -6,17 +6,17 @@ from datetime import datetime, timedelta
 from typing import Optional
 import jwt
 from passlib.context import CryptContext
-import os
 
 from app.db.database import get_db
 from app.db.models import User
+from app.config import config
 
 router = APIRouter()
 
-# Configuration
-SECRET_KEY = os.getenv("SECRET_KEY", "supersecretkey") # Should be in .env
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7 # 7 days
+# Configuration from centralized config
+SECRET_KEY = config.SECRET_KEY
+ALGORITHM = config.ALGORITHM
+ACCESS_TOKEN_EXPIRE_MINUTES = config.ACCESS_TOKEN_EXPIRE_MINUTES
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
