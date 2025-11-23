@@ -80,6 +80,7 @@ body {
     font-size: 1.5rem;
     font-weight: 700;
     background: linear-gradient(135deg, #fff 0%, #a5b4fc 100%);
+    background-clip: text;
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     letter-spacing: -0.02em;
@@ -99,6 +100,7 @@ body {
     margin-bottom: 1.5rem;
     letter-spacing: -0.03em;
     background: linear-gradient(to bottom, #ffffff, #cbd5e1);
+    background-clip: text;
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
 }
@@ -377,8 +379,85 @@ footer {
     to { transform: rotate(360deg); }
 }
 
-/* Mobile Responsiveness */
+/* Mobile Responsiveness & Refinements */
 @media (max-width: 768px) {
-    .hero h1 { font-size: 2.5rem; }
-    .upload-card { padding: 1.5rem; }
+    .container {
+        padding: 0 1.5rem;
+    }
+
+    .hero {
+        padding: 4rem 0 3rem;
+    }
+
+    .hero h1 { 
+        font-size: 2.5rem; 
+        margin-bottom: 1rem;
+    }
+    
+    .hero p {
+        font-size: 1rem;
+        margin-bottom: 2rem;
+    }
+
+    .upload-card { 
+        padding: 1.5rem; 
+        border-radius: 20px;
+    }
+
+    .job-grid {
+        grid-template-columns: 1fr; /* Single column on mobile */
+        gap: 1rem;
+    }
+
+    .job-card {
+        padding: 1.25rem;
+    }
+}
+
+/* Performance & Polish */
+.btn-primary, .file-drop-area, .input-field, .job-card {
+    will-change: transform; /* Hint for browser optimization */
+}
+
+/* Better Gaps */
+.auth-form {
+    gap: 1.25rem; /* Consistent gap for form elements */
+}
+
+.form-group {
+    margin-bottom: 0; /* Let flex gap handle spacing */
+}
+
+/* Utility for fast loading (prevent layout shift) */
+.hero h1, .hero p {
+    content-visibility: auto;
+}
+
+/* Alert Styles */
+.alert-box {
+    margin-top: 1.5rem;
+    padding: 1rem;
+    border-radius: 12px;
+    font-size: 0.95rem;
+    font-weight: 500;
+    text-align: center;
+    animation: slideUp 0.3s ease-out;
+}
+
+.alert-error {
+    background: rgba(239, 68, 68, 0.1);
+    border: 1px solid rgba(239, 68, 68, 0.2);
+    color: #ef4444;
+}
+
+.alert-success {
+    background: rgba(16, 185, 129, 0.1);
+    border: 1px solid rgba(16, 185, 129, 0.2);
+    color: #34d399;
+}
+
+.alert-info {
+    background: rgba(59, 130, 246, 0.1);
+    border: 1px solid rgba(59, 130, 246, 0.2);
+    color: #60a5fa;
 }
